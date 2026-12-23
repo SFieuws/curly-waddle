@@ -1,10 +1,15 @@
 using Godot;
 using LocalBrew.Core;
+using System.Linq;
 
 /// <summary>
 /// Owns the game state and builds the whole brewery scene in code:
-/// top stats bar, fermenter, bottle shelf and action buttons.
+/// top stats bar, stage tracker, fermenter, bottle shelf and action buttons.
 /// All game rules live in LocalBrew.Core; this class is presentation only.
+///
+/// Brew loop: Start Brew -> Mash -> Boil -> Fermenting -> ReadyToBottle ->
+/// Bottle (packaging cost, fermenter occupied) -> bottles Conditioning on the
+/// shelf -> Sell. Every completed stage fires an event for UI feedback.
 /// </summary>
 public partial class GameController : Control
 {
@@ -18,13 +23,14 @@ public partial class GameController : Control
     private Label _stockLabel;
     private Label _statusLabel;
     private Button _brewButton;
+    private Button _bottleButton;
     private Button _sellButton;
     private FermenterView _fermenter;
     private BottleShelfView _shelf;
+    private BrewStageTrackerView _stageTracker;
     private Control _overlay;
 
     private float _moneyDisplay;
-    private bool _wasComplete;
 
     public override void _Ready()
     {
@@ -40,9 +46,12 @@ public partial class GameController : Control
 
         BuildUI();
 
+        // Runs continuously: drives mashing, boiling, fermentation, bottling
+        // and conditioning. Tick is a no-op when nothing is in progress.
         _brewTimer = new Timer { WaitTime = 0.1 };
         _brewTimer.Timeout += OnBrewTick;
         AddChild(_brewTimer);
+        _brewTimer.Start();
 
         UpdateView();
         ApplyDebugArgs();
@@ -93,6 +102,10 @@ public partial class GameController : Control
         topRow.AddChild(_repLabel);
         topRow.AddChild(_stockLabel);
 
+        // --- Brew stage tracker: the recognizable steps of the process ---
+        _stageTracker = new BrewStageTrackerView();
+        root.AddChild(_stageTracker);
+
         // --- Middle: fermenter + shelf ---
         var middle = new HBoxContainer();
         middle.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -131,10 +144,14 @@ public partial class GameController : Control
         root.AddChild(bottom);
 
         _brewButton = UiFactory.MakeButton("Start Brew", Palette.Amber, Palette.AmberHover, Palette.AmberPressed);
+        _bottleButton = UiFactory.MakeButton("Bottle", Palette.BottleCap,
+            Palette.BottleCap.Lightened(0.08f), Palette.BottleCap.Darkened(0.08f));
         _sellButton = UiFactory.MakeButton("Sell Bottle", Palette.Green, Palette.GreenHover, Palette.GreenPressed);
         bottom.AddChild(_brewButton);
+        bottom.AddChild(_bottleButton);
         bottom.AddChild(_sellButton);
         _brewButton.Pressed += OnBrewPressed;
+        _bottleButton.Pressed += OnBottlePressed;
         _sellButton.Pressed += OnSellPressed;
 
         // --- Overlay for floating reward text ---
@@ -158,35 +175,75 @@ public partial class GameController : Control
 
     private void OnBrewPressed()
     {
-        if (_state.CurrentBrew is { IsComplete: false })
+        if (_state.CurrentBrew is not null)
             return;
-        if (_state.Money < _currentRecipe.CostPerBatch)
+
+        // Batch cost + bottling supplies reserve (cozy no-soft-lock guard).
+        decimal required = _currentRecipe.CostPerBatch + _currentRecipe.BottlingCostPerBatch;
+        if (_state.Money < required)
             return;
 
         _state = GameActions.StartBrew(_state, _currentRecipe);
-        _wasComplete = false;
         _fermenter.ResetFill();
-        _brewTimer.Start();
         SpawnFloatingText($"-{_currentRecipe.CostPerBatch:C}", Palette.BottleCap, _brewButton);
+        Pulse(_moneyLabel);
+        UpdateView();
+    }
+
+    private void OnBottlePressed()
+    {
+        if (_state.CurrentBrew is not { Phase: BrewPhase.ReadyToBottle })
+            return;
+        if (_state.Money < _currentRecipe.BottlingCostPerBatch)
+            return;
+
+        _state = GameActions.StartBottling(_state, _currentRecipe);
+        SpawnFloatingText($"-{_currentRecipe.BottlingCostPerBatch:C}", Palette.BottleCap, _bottleButton);
         Pulse(_moneyLabel);
         UpdateView();
     }
 
     private void OnBrewTick()
     {
-        _state = GameActions.Tick(_state, (float)_brewTimer.WaitTime, _currentRecipe);
+        var result = GameActions.TickWithEvents(_state, (float)_brewTimer.WaitTime, _currentRecipe);
+        _state = result.State;
 
-        bool complete = _state.CurrentBrew?.IsComplete == true;
-        if (complete)
+        // UI feedback per completed stage (floating text, ready bounce).
+        foreach (var gameEvent in result.Events)
         {
-            _brewTimer.Stop();
-            if (!_wasComplete)
+            switch (gameEvent)
             {
-                _wasComplete = true;
-                _fermenter.PlayReadyBounce();
+                case BrewStageCompletedEvent stageEvent:
+                    OnBrewStageCompleted(stageEvent);
+                    break;
+                case ConditioningCompletedEvent:
+                    SpawnFloatingText("Conditioning done!", Palette.Gold, _shelf);
+                    break;
             }
         }
+
         UpdateView();
+    }
+
+    private void OnBrewStageCompleted(BrewStageCompletedEvent stageEvent)
+    {
+        switch (stageEvent.Stage)
+        {
+            case BrewPhase.Mash:
+                SpawnFloatingText("Mash done!", Palette.Gold, _fermenter);
+                break;
+            case BrewPhase.Boil:
+                SpawnFloatingText("Boil done!", Palette.Gold, _fermenter);
+                break;
+            case BrewPhase.Fermenting:
+                // Happy bounce when fermentation finishes and the batch is ready to bottle.
+                _fermenter.PlayReadyBounce();
+                SpawnFloatingText("Fermentation done!", Palette.Gold, _fermenter);
+                break;
+            case BrewPhase.Bottling:
+                SpawnFloatingText("Bottling done!", Palette.Gold, _fermenter);
+                break;
+        }
     }
 
     private void OnSellPressed()
@@ -204,44 +261,98 @@ public partial class GameController : Control
     {
         _moneyLabel.Text = _state.Money.ToString("C");
         _repLabel.Text = $"Reputation {_state.Reputation}";
-        _stockLabel.Text = $"Bottles {_state.BottlesInStock}";
+        _stockLabel.Text = _state.BottlesConditioning > 0
+            ? $"Bottles {_state.BottlesInStock} (+{_state.BottlesConditioning} conditioning)"
+            : $"Bottles {_state.BottlesInStock}";
 
-        bool canAfford = _state.Money >= _currentRecipe.CostPerBatch;
-        string costText = _currentRecipe.CostPerBatch.ToString("C");
+        decimal brewRequired = _currentRecipe.CostPerBatch + _currentRecipe.BottlingCostPerBatch;
+        bool canAffordBrew = _state.Money >= brewRequired;
+        bool canAffordBottling = _state.Money >= _currentRecipe.BottlingCostPerBatch;
+        string brewCostText = brewRequired.ToString("C");
+        string bottlingCostText = _currentRecipe.BottlingCostPerBatch.ToString("C");
 
-        if (_state.CurrentBrew is { } brew)
+        switch (_state.CurrentBrew)
         {
-            if (brew.IsComplete)
-            {
-                _statusLabel.Text = $"{brew.RecipeName} is ready! {brew.BottlesProduced} bottles on the shelf.";
-                _fermenter.FillPercent = 100f;
+            case { Phase: BrewPhase.Mash } brew:
+                _statusLabel.Text = $"Mashing {brew.RecipeName}... {brew.ProgressPercent:F0}%";
+                _fermenter.FillPercent = 0f;
                 _fermenter.IsFermenting = false;
-                _fermenter.IsReady = true;
-                _brewButton.Disabled = !canAfford;
-                _brewButton.Text = canAfford ? $"Brew Again - {costText}" : $"Need {costText} to brew";
-            }
-            else
-            {
+                _fermenter.IsReady = false;
+                _brewButton.Disabled = true;
+                _brewButton.Text = "Mashing...";
+                _bottleButton.Disabled = true;
+                _bottleButton.Text = "Bottle";
+                break;
+
+            case { Phase: BrewPhase.Boil } brew:
+                _statusLabel.Text = $"Boiling {brew.RecipeName}... {brew.ProgressPercent:F0}%";
+                _fermenter.FillPercent = 0f;
+                _fermenter.IsFermenting = false;
+                _fermenter.IsReady = false;
+                _brewButton.Disabled = true;
+                _brewButton.Text = "Boiling...";
+                _bottleButton.Disabled = true;
+                _bottleButton.Text = "Bottle";
+                break;
+
+            case { Phase: BrewPhase.Fermenting } brew:
                 _statusLabel.Text = $"Fermenting {brew.RecipeName}... {brew.ProgressPercent:F0}%";
                 _fermenter.FillPercent = brew.ProgressPercent;
                 _fermenter.IsFermenting = true;
                 _fermenter.IsReady = false;
                 _brewButton.Disabled = true;
                 _brewButton.Text = "Fermenting...";
-            }
-        }
-        else
-        {
-            _statusLabel.Text = canAfford
-                ? "Ready when you are - start a batch!"
-                : "Not enough money for a batch - sell some bottles first!";
-            _fermenter.FillPercent = 0f;
-            _fermenter.IsFermenting = false;
-            _fermenter.IsReady = false;
-            _brewButton.Disabled = !canAfford;
-            _brewButton.Text = canAfford
-                ? $"Start Brew ({_currentRecipe.Name}) - {costText}"
-                : $"Need {costText} to brew";
+                _bottleButton.Disabled = true;
+                _bottleButton.Text = "Bottle";
+                break;
+
+            case { Phase: BrewPhase.ReadyToBottle } brew:
+                _statusLabel.Text = $"{brew.RecipeName} is ready! Bottle {brew.BottlesProduced} bottles to free the fermenter.";
+                _fermenter.FillPercent = 100f;
+                _fermenter.IsFermenting = false;
+                _fermenter.IsReady = true;
+                _brewButton.Disabled = true;
+                _brewButton.Text = "Fermenter occupied";
+                _bottleButton.Disabled = !canAffordBottling;
+                _bottleButton.Text = canAffordBottling
+                    ? $"Bottle ({bottlingCostText})"
+                    : $"Need {bottlingCostText} for supplies";
+                break;
+
+            case { Phase: BrewPhase.Bottling } brew:
+                _statusLabel.Text = $"Bottling {brew.RecipeName}... {brew.ProgressPercent:F0}%";
+                _fermenter.FillPercent = 100f - brew.ProgressPercent; // beer drains into the bottles
+                _fermenter.IsFermenting = false;
+                _fermenter.IsReady = false;
+                _brewButton.Disabled = true;
+                _brewButton.Text = "Bottling...";
+                _bottleButton.Disabled = true;
+                _bottleButton.Text = "Bottling...";
+                break;
+
+            default:
+                // Fermenter is empty.
+                if (_state.BottlesConditioning > 0)
+                {
+                    float soonest = _state.ConditioningBatches.Min(b => b.RemainingSeconds);
+                    _statusLabel.Text = $"Conditioning: {_state.BottlesConditioning} bottles - next ready in {soonest:F0}s";
+                }
+                else
+                {
+                    _statusLabel.Text = canAffordBrew
+                        ? "Ready when you are - start a batch!"
+                        : "Not enough money for a batch - sell some bottles first!";
+                }
+                _fermenter.FillPercent = 0f;
+                _fermenter.IsFermenting = false;
+                _fermenter.IsReady = false;
+                _brewButton.Disabled = !canAffordBrew;
+                _brewButton.Text = canAffordBrew
+                    ? $"Start Brew ({_currentRecipe.Name}) - {brewCostText}"
+                    : $"Need {brewCostText} to brew";
+                _bottleButton.Disabled = true;
+                _bottleButton.Text = "Bottle";
+                break;
         }
 
         _sellButton.Disabled = _state.BottlesInStock <= 0;
@@ -249,7 +360,8 @@ public partial class GameController : Control
             ? $"Sell Bottle ({_currentRecipe.PricePerBottle:C})"
             : "Sell Bottle";
 
-        _shelf.SetStock(_state.BottlesInStock);
+        _shelf.SetStock(_state.BottlesInStock, _state.BottlesConditioning);
+        _stageTracker.SetState(_state);
     }
 
     private void SpawnFloatingText(string text, Color color, Control anchor)
@@ -281,8 +393,11 @@ public partial class GameController : Control
 
     /// <summary>
     /// Debug helpers for screenshots and testing, passed after "--":
-    /// --demo-ferment (frozen mid-brew), --demo-ready (batch complete),
-    /// --demo-sell-loop (sells a bottle every 1.2s until stock runs out).
+    /// --demo-ferment     (frozen mid-fermentation),
+    /// --demo-ready       (fermentation done, ready to bottle),
+    /// --demo-bottling    (frozen mid-bottling, fermenter draining),
+    /// --demo-conditioned (full pipeline done, bottles on the shelf),
+    /// --demo-sell-loop   (sells a bottle every 1.2s until stock runs out).
     /// </summary>
     private void ApplyDebugArgs()
     {
@@ -292,16 +407,34 @@ public partial class GameController : Control
             {
                 case "--demo-ferment":
                     OnBrewPressed();
-                    for (int i = 0; i < 45; i++) OnBrewTick();
+                    // Freeze mid-fermentation: mash + boil + half the fermentation.
+                    TickSeconds(SecondsToReady() - _currentRecipe.FermentationDurationSeconds / 2f);
                     _brewTimer.Stop(); // freeze mid-brew for inspection
                     break;
                 case "--demo-ready":
                     OnBrewPressed();
-                    for (int i = 0; i < 120; i++) OnBrewTick();
+                    TickSeconds(SecondsToReady() + 1f); // +1s buffer for tick rounding
+                    break;
+                case "--demo-bottling":
+                    OnBrewPressed();
+                    TickSeconds(SecondsToReady() + 1f);
+                    OnBottlePressed();
+                    TickSeconds(_currentRecipe.BottlingDurationSeconds / 2f);
+                    _brewTimer.Stop(); // freeze mid-bottling for inspection
+                    break;
+                case "--demo-conditioned":
+                    OnBrewPressed();
+                    TickSeconds(SecondsToReady() + 1f);
+                    OnBottlePressed();
+                    // Bottling + conditioning done (+1s buffer: a batch that finishes
+                    // bottling during a tick only starts conditioning on the next tick).
+                    TickSeconds(_currentRecipe.BottlingDurationSeconds + _currentRecipe.ConditioningDurationSeconds + 1f);
                     break;
                 case "--demo-sell-loop":
                     OnBrewPressed();
-                    for (int i = 0; i < 120; i++) OnBrewTick();
+                    TickSeconds(SecondsToReady() + 1f);
+                    OnBottlePressed();
+                    TickSeconds(_currentRecipe.BottlingDurationSeconds + _currentRecipe.ConditioningDurationSeconds + 1f);
                     var sellTimer = new Timer { WaitTime = 1.2 };
                     sellTimer.Timeout += () =>
                     {
@@ -314,4 +447,18 @@ public partial class GameController : Control
             }
         }
     }
+
+    private void TickTimes(int count)
+    {
+        for (int i = 0; i < count; i++)
+            OnBrewTick();
+    }
+
+    private void TickSeconds(float seconds) =>
+        TickTimes(Mathf.CeilToInt(seconds / _brewTimer.WaitTime));
+
+    /// <summary>Seconds from brew start until the batch is ready to bottle.</summary>
+    private float SecondsToReady() =>
+        _currentRecipe.MashingDurationSeconds + _currentRecipe.BoilingDurationSeconds +
+        _currentRecipe.FermentationDurationSeconds;
 }
