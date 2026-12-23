@@ -2,6 +2,7 @@ using LocalBrew.Core;
 
 namespace LocalBrew.Core.Tests;
 
+// All JSON below is fictional test input, not the real gamesettings.json.
 [TestFixture]
 public class ConfigLoaderTests
 {
@@ -20,6 +21,7 @@ public class ConfigLoaderTests
                     "fermentationDurationSeconds": 5.0,
                     "bottlesPerBatch": 6,
                     "pricePerBottle": 3.00,
+                    "costPerBatch": 12.0,
                     "reputationPerSale": 2
                 }
             ]
@@ -38,6 +40,7 @@ public class ConfigLoaderTests
         Assert.That(recipe.FermentationDurationSeconds, Is.EqualTo(5.0f));
         Assert.That(recipe.BottlesPerBatch, Is.EqualTo(6));
         Assert.That(recipe.PricePerBottle, Is.EqualTo(3.00m));
+        Assert.That(recipe.CostPerBatch, Is.EqualTo(12.0m));
     }
 
     [Test]
@@ -66,13 +69,14 @@ public class ConfigLoaderTests
             "startingReputation": 0,
             "recipes": [
                 {
-                    "id": "Belgian-Blond",
-                    "name": "Belgian Blond",
-                    "style": "Belgian Blond Ale",
-                    "fermentationDurationSeconds": 10.0,
-                    "bottlesPerBatch": 12,
-                    "pricePerBottle": 4.50,
-                    "reputationPerSale": 1
+                    "id": "Test-Beer",
+                    "name": "Test Beer",
+                    "style": "Test Style",
+                    "fermentationDurationSeconds": 5.0,
+                    "bottlesPerBatch": 6,
+                    "pricePerBottle": 3.00,
+                    "costPerBatch": 12.0,
+                    "reputationPerSale": 2
                 }
             ]
         }
@@ -80,8 +84,8 @@ public class ConfigLoaderTests
 
         var config = ConfigLoader.LoadFromJson(json);
 
-        Assert.That(config.GetRecipe("belgian-blond"), Is.Not.Null);
-        Assert.That(config.GetRecipe("BELGIAN-BLOND"), Is.Not.Null);
-        Assert.That(config.GetRecipe("Belgian-Blond"), Is.Not.Null);
+        Assert.That(config.GetRecipe("test-beer"), Is.Not.Null);
+        Assert.That(config.GetRecipe("TEST-BEER"), Is.Not.Null);
+        Assert.That(config.GetRecipe("Test-Beer"), Is.Not.Null);
     }
 }

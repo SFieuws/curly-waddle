@@ -160,11 +160,15 @@ public partial class GameController : Control
     {
         if (_state.CurrentBrew is { IsComplete: false })
             return;
+        if (_state.Money < _currentRecipe.CostPerBatch)
+            return;
 
         _state = GameActions.StartBrew(_state, _currentRecipe);
         _wasComplete = false;
         _fermenter.ResetFill();
         _brewTimer.Start();
+        SpawnFloatingText($"-{_currentRecipe.CostPerBatch:C}", Palette.BottleCap, _brewButton);
+        Pulse(_moneyLabel);
         UpdateView();
     }
 
@@ -191,7 +195,7 @@ public partial class GameController : Control
             return;
 
         _state = GameActions.SellBottle(_state, _currentRecipe);
-        SpawnFloatingText($"+{_currentRecipe.PricePerBottle:C}");
+        SpawnFloatingText($"+{_currentRecipe.PricePerBottle:C}", Palette.Gold, _sellButton);
         Pulse(_repLabel);
         UpdateView();
     }
@@ -202,6 +206,9 @@ public partial class GameController : Control
         _repLabel.Text = $"Reputation {_state.Reputation}";
         _stockLabel.Text = $"Bottles {_state.BottlesInStock}";
 
+        bool canAfford = _state.Money >= _currentRecipe.CostPerBatch;
+        string costText = _currentRecipe.CostPerBatch.ToString("C");
+
         if (_state.CurrentBrew is { } brew)
         {
             if (brew.IsComplete)
@@ -210,8 +217,8 @@ public partial class GameController : Control
                 _fermenter.FillPercent = 100f;
                 _fermenter.IsFermenting = false;
                 _fermenter.IsReady = true;
-                _brewButton.Disabled = false;
-                _brewButton.Text = "Brew Again";
+                _brewButton.Disabled = !canAfford;
+                _brewButton.Text = canAfford ? $"Brew Again - {costText}" : $"Need {costText} to brew";
             }
             else
             {
@@ -225,12 +232,16 @@ public partial class GameController : Control
         }
         else
         {
-            _statusLabel.Text = "Ready when you are - start a batch!";
+            _statusLabel.Text = canAfford
+                ? "Ready when you are - start a batch!"
+                : "Not enough money for a batch - sell some bottles first!";
             _fermenter.FillPercent = 0f;
             _fermenter.IsFermenting = false;
             _fermenter.IsReady = false;
-            _brewButton.Disabled = false;
-            _brewButton.Text = $"Start Brew ({_currentRecipe.Name})";
+            _brewButton.Disabled = !canAfford;
+            _brewButton.Text = canAfford
+                ? $"Start Brew ({_currentRecipe.Name}) - {costText}"
+                : $"Need {costText} to brew";
         }
 
         _sellButton.Disabled = _state.BottlesInStock <= 0;
@@ -241,14 +252,14 @@ public partial class GameController : Control
         _shelf.SetStock(_state.BottlesInStock);
     }
 
-    private void SpawnFloatingText(string text)
+    private void SpawnFloatingText(string text, Color color, Control anchor)
     {
-        var label = UiFactory.MakeLabel(text, 36, Palette.Gold, title: true);
+        var label = UiFactory.MakeLabel(text, 36, color, title: true);
         label.AddThemeColorOverride("font_outline_color", Palette.TextBrown);
         label.AddThemeConstantOverride("outline_size", 8);
         _overlay.AddChild(label);
 
-        var buttonRect = _sellButton.GetGlobalRect();
+        var buttonRect = anchor.GetGlobalRect();
         label.Position = new Vector2(buttonRect.GetCenter().X - 70, buttonRect.Position.Y - 20);
 
         var tween = label.CreateTween();

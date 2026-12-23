@@ -34,7 +34,7 @@ Brew Game/
 │       └── Config/
 │           └── gamesettings.json  # Copy of game config
 ├── tests/
-│   └── LocalBrew.Core.Tests/      # NUnit tests (12 tests, no engine needed)
+│   └── LocalBrew.Core.Tests/      # NUnit tests (15 tests, no engine needed)
 │       ├── GameActionsTests.cs
 │       └── ConfigLoaderTests.cs
 └── README.md
@@ -53,7 +53,7 @@ Dependency flow: `tests/` and `src/LocalBrew.Game` both reference `src/LocalBrew
 # Build everything
 dotnet build LocalBrew.sln
 
-# Run all 12 tests
+# Run all 15 tests
 dotnet test LocalBrew.sln
 
 # Build the Godot project's C# assembly
@@ -77,15 +77,15 @@ cd src/LocalBrew.Game
 
 The PoC loop is wrapped in a cozy brewery scene, drawn entirely in code — no binary art assets:
 
-- **Start Brew** → golden beer rises in the fermenter's sight glass while bubbles wobble up and pop, steam drifts off the lid, and a pressure gauge tracks progress.
-- **Batch complete** → the tank does a happy bounce, twinkles appear, a drop drips from the tap, and 12 bottles cascade onto the wooden shelf one by one.
-- **Sell Bottle** → the rightmost bottle lifts off the shelf and fades, a golden "+4,50 €" floats up, the money counter counts up and the reputation label pulses.
+- **Start Brew** → the batch cost is deducted (a red "-cost" floats up, the money counter counts down), then golden beer rises in the fermenter's sight glass while bubbles wobble up and pop, steam drifts off the lid, and a pressure gauge tracks progress. The button shows the batch cost and disables when you can't afford a brew — no soft-lock, sell bottles first.
+- **Batch complete** → the tank does a happy bounce, twinkles appear, a drop drips from the tap, and bottles cascade onto the wooden shelf one by one.
+- **Sell Bottle** → the rightmost bottle lifts off the shelf and fades, a golden "+price" floats up, the money counter counts up and the reputation label pulses.
 
 Presentation notes:
 
 - All visuals are custom-drawn in C# (`_Draw()`) or built from rounded `StyleBoxFlat` panels — resolution-independent and fully versionable in text files.
 - Fonts: **Varela Round** (body) and **Fredoka SemiBold** (titles/buttons), both SIL Open Font License. License texts live in `src/LocalBrew.Game/assets/fonts/`.
-- Money formatting follows the system culture (e.g. `50,00 €`).
+- Money formatting follows the system culture (e.g. `1234,56 €`).
 - Core logic, config and tests are untouched by presentation work.
 
 ### Debug shortcuts
@@ -94,7 +94,7 @@ Pass these after `--` when running from a terminal (handy for screenshots and te
 
 | Arg | Effect |
 |-----|--------|
-| `--demo-ferment` | Freezes mid-brew at ~45% (beer, bubbles, steam visible) |
+| `--demo-ferment` | Freezes mid-brew (beer, bubbles, steam visible) |
 | `--demo-ready` | Instantly completes a batch (full shelf) |
 | `--demo-sell-loop` | Sells a bottle every 1.2 s until stock runs out |
 
@@ -104,15 +104,16 @@ Pass these after `--` when running from a terminal (handy for screenshots and te
 
 ## Configuration
 
-All game values live in `src/LocalBrew.Core/Config/gamesettings.json` (copied to `src/LocalBrew.Game/Config/` for the Godot project):
+All game values live in `src/LocalBrew.Core/Config/gamesettings.json` (copied to `src/LocalBrew.Game/Config/` for the Godot project). This file is the single source of truth for balance — the README and tests deliberately do not duplicate its values, so tuning config never requires doc or test edits.
 
-| Field | Value | Description |
-|-------|-------|-------------|
-| `fermentationDurationSeconds` | 10.0 | Brew time (short for PoC) |
-| `bottlesPerBatch` | 12 | Bottles per batch |
-| `pricePerBottle` | 4.50 | Sale price |
-| `reputationPerSale` | 1 | Rep per bottle sold |
-| `startingMoney` | 50.0 | Starting cash |
+| Field | Description |
+|-------|-------------|
+| `fermentationDurationSeconds` | Brew time per batch |
+| `bottlesPerBatch` | Bottles produced per batch |
+| `pricePerBottle` | Sale price per bottle |
+| `costPerBatch` | Cost deducted when a brew starts (fixed PoC value; ingredient-based later) |
+| `reputationPerSale` | Reputation gained per bottle sold |
+| `startingMoney` / `startingReputation` | Starting stats |
 
 Edit these values and restart — no code changes needed.
 

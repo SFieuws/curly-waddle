@@ -8,7 +8,8 @@
       "style": "Belgian Blond Ale",
       "fermentationDurationSeconds": 10.0,
       "bottlesPerBatch": 12,
-      "pricePerBottle": 4.50,
+      "pricePerBottle": 2.50,
+      "costPerBatch": 20.0,
       "reputationPerSale": 1,
       "description": "Your own perfected Belgian Blond. Golden, smooth, with a subtle sweetness and dry finish. Family approved."
     }

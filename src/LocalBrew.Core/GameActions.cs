@@ -8,12 +8,18 @@ public static class GameActions
 {
     /// <summary>
     /// Start brewing a batch of the specified recipe.
-    /// Fails if a brew is already in progress.
+    /// Deducts the recipe's batch cost from money.
+    /// Fails if a brew is already in progress or the player cannot afford
+    /// the batch (cozy no-soft-lock guard).
     /// </summary>
     public static GameState StartBrew(GameState state, RecipeConfig recipe)
     {
         if (state.CurrentBrew is { IsComplete: false })
             throw new InvalidOperationException("A brew is already in progress.");
+
+        if (state.Money < recipe.CostPerBatch)
+            throw new InvalidOperationException(
+                $"Not enough money to brew {recipe.Name}: {recipe.CostPerBatch:C} needed, {state.Money:C} available.");
 
         var newBrew = new BrewState
         {
@@ -24,7 +30,7 @@ public static class GameActions
             BottlesProduced = 0
         };
 
-        return state with { CurrentBrew = newBrew };
+        return state with { CurrentBrew = newBrew, Money = state.Money - recipe.CostPerBatch };
     }
 
     /// <summary>

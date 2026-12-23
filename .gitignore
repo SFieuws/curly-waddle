@@ -1,0 +1,6 @@
+# .NET build outputs
+bin/
+obj/
+
+# Godot generated cache (imported assets, shader cache, mono build temp)
+.godot/

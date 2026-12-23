@@ -11,6 +11,7 @@ public record RecipeConfig
     public float FermentationDurationSeconds { get; init; }
     public int BottlesPerBatch { get; init; }
     public decimal PricePerBottle { get; init; }
+    public decimal CostPerBatch { get; init; }
     public int ReputationPerSale { get; init; }
     public string Description { get; init; } = string.Empty;
 }
