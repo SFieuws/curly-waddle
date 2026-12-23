@@ -18,14 +18,23 @@ Brew Game/
 │   └── LocalBrew.Game/            # Godot game project (references Core)
 │       ├── project.godot          # Godot project file — open this in Godot
 │       ├── LocalBrew.csproj       # Godot .NET project
+│       ├── icon.svg               # Game icon (hand-authored SVG)
+│       ├── assets/
+│       │   └── fonts/             # Varela Round + Fredoka SemiBold (OFL) + licenses
 │       ├── scenes/
-│       │   └── main.tscn          # Main game scene
+│       │   └── main.tscn          # Root scene — the UI itself is built in code
 │       ├── scripts/
-│       │   └── GameController.cs  # UI + game loop
+│       │   ├── GameController.cs  # Game loop + code-built brewery scene
+│       │   └── ui/
+│       │       ├── Palette.cs         # Warm cream/copper/amber color palette
+│       │       ├── UiFactory.cs       # Fonts, rounded panels, styled buttons
+│       │       ├── BackdropView.cs    # Wall + wooden floor (custom drawn)
+│       │       ├── FermenterView.cs   # Copper fermenter: beer, bubbles, foam, gauge, steam
+│       │       └── BottleShelfView.cs # Wooden shelf; bottles fill up and sell off
 │       └── Config/
 │           └── gamesettings.json  # Copy of game config
 ├── tests/
-│   └── LocalBrew.Core.Tests/      # NUnit tests (13 tests, no engine needed)
+│   └── LocalBrew.Core.Tests/      # NUnit tests (12 tests, no engine needed)
 │       ├── GameActionsTests.cs
 │       └── ConfigLoaderTests.cs
 └── README.md
@@ -44,8 +53,11 @@ Dependency flow: `tests/` and `src/LocalBrew.Game` both reference `src/LocalBrew
 # Build everything
 dotnet build LocalBrew.sln
 
-# Run all 13 tests
+# Run all 12 tests
 dotnet test LocalBrew.sln
+
+# Build the Godot project's C# assembly
+dotnet build src/LocalBrew.Game/LocalBrew.csproj
 ```
 
 ## Run the Game
@@ -54,7 +66,41 @@ dotnet test LocalBrew.sln
 2. **Import** → navigate to `Brew Game/src/LocalBrew.Game/project.godot`
 3. Press **F5** to run
 
-The PoC loop: **Start Brew** → watch fermentation bar fill (10 sec) → **Sell Bottle** for money + reputation.
+Or run directly from a terminal:
+
+```bash
+cd src/LocalBrew.Game
+"C:\Tools\Godot\Godot_v4.8-stable_mono_win64.exe" --path .
+```
+
+## First Delivery: A Satisfying Look
+
+The PoC loop is wrapped in a cozy brewery scene, drawn entirely in code — no binary art assets:
+
+- **Start Brew** → golden beer rises in the fermenter's sight glass while bubbles wobble up and pop, steam drifts off the lid, and a pressure gauge tracks progress.
+- **Batch complete** → the tank does a happy bounce, twinkles appear, a drop drips from the tap, and 12 bottles cascade onto the wooden shelf one by one.
+- **Sell Bottle** → the rightmost bottle lifts off the shelf and fades, a golden "+4,50 €" floats up, the money counter counts up and the reputation label pulses.
+
+Presentation notes:
+
+- All visuals are custom-drawn in C# (`_Draw()`) or built from rounded `StyleBoxFlat` panels — resolution-independent and fully versionable in text files.
+- Fonts: **Varela Round** (body) and **Fredoka SemiBold** (titles/buttons), both SIL Open Font License. License texts live in `src/LocalBrew.Game/assets/fonts/`.
+- Money formatting follows the system culture (e.g. `50,00 €`).
+- Core logic, config and tests are untouched by presentation work.
+
+### Debug shortcuts
+
+Pass these after `--` when running from a terminal (handy for screenshots and testing):
+
+| Arg | Effect |
+|-----|--------|
+| `--demo-ferment` | Freezes mid-brew at ~45% (beer, bubbles, steam visible) |
+| `--demo-ready` | Instantly completes a batch (full shelf) |
+| `--demo-sell-loop` | Sells a bottle every 1.2 s until stock runs out |
+
+```bash
+"C:\Tools\Godot\Godot_v4.8-stable_mono_win64.exe" --path . -- --demo-ready
+```
 
 ## Configuration
 

@@ -9,3 +9,4 @@ C:\Users\stanf\Documents\Brew Game\src\LocalBrew.Core\obj\Debug\net10.0\LocalBre
 C:\Users\stanf\Documents\Brew Game\src\LocalBrew.Core\obj\Debug\net10.0\refint\LocalBrew.Core.dll
 C:\Users\stanf\Documents\Brew Game\src\LocalBrew.Core\obj\Debug\net10.0\LocalBrew.Core.pdb
 C:\Users\stanf\Documents\Brew Game\src\LocalBrew.Core\obj\Debug\net10.0\ref\LocalBrew.Core.dll
+C:\Users\stanf\Documents\Brew Game\src\LocalBrew.Core\obj\Debug\net10.0\LocalBrew.Core.sourcelink.json

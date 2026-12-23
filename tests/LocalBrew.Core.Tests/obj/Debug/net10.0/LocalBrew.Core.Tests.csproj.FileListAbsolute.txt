@@ -101,3 +101,4 @@ C:\Users\stanf\Documents\Brew Game\tests\LocalBrew.Core.Tests\obj\Debug\net10.0\
 C:\Users\stanf\Documents\Brew Game\tests\LocalBrew.Core.Tests\obj\Debug\net10.0\LocalBrew.Core.Tests.pdb
 C:\Users\stanf\Documents\Brew Game\tests\LocalBrew.Core.Tests\obj\Debug\net10.0\LocalBrew.Core.Tests.genruntimeconfig.cache
 C:\Users\stanf\Documents\Brew Game\tests\LocalBrew.Core.Tests\obj\Debug\net10.0\ref\LocalBrew.Core.Tests.dll
+C:\Users\stanf\Documents\Brew Game\tests\LocalBrew.Core.Tests\obj\Debug\net10.0\LocalBrew.Core.Tests.sourcelink.json

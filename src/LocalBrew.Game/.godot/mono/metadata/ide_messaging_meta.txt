@@ -1,0 +1,2 @@
+﻿56922
+C:/Tools/Godot/Godot_v4.8-stable_mono_win64.exe

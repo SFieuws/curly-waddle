@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "UEI5Ug5sma4=",
+  "dgSpecHash": "tpGo9QfMglc=",
   "success": true,
-  "projectFilePath": "C:\\Users\\stanf\\Documents\\Brew Game\\godot\\LocalBrew.csproj",
+  "projectFilePath": "C:\\Users\\stanf\\Documents\\Brew Game\\src\\LocalBrew.Game\\LocalBrew.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\stanf\\.nuget\\packages\\godot.sourcegenerators\\4.8.0\\godot.sourcegenerators.4.8.0.nupkg.sha512",
     "C:\\Users\\stanf\\.nuget\\packages\\godotsharp\\4.8.0\\godotsharp.4.8.0.nupkg.sha512",
