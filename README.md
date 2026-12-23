@@ -30,6 +30,7 @@ Brew Game/
 │       │       ├── Palette.cs         # Warm cream/copper/amber color palette
 │       │       ├── UiFactory.cs       # Fonts, rounded panels, styled buttons
 │       │       ├── BackdropView.cs    # Wall + wooden floor (custom drawn)
+│       │       ├── BrewStageTrackerView.cs # Stage tracker: mash -> boil -> ferment -> bottle -> condition -> ready
 │       │       ├── FermenterView.cs   # Copper fermenter: beer, bubbles, foam, gauge, steam
 │       │       └── BottleShelfView.cs # Wooden shelf; bottles fill up and sell off
 │       └── Config/
@@ -78,6 +79,7 @@ cd src/LocalBrew.Game
 
 The PoC loop is wrapped in a cozy brewery scene, drawn entirely in code — no binary art assets:
 
+- **Stage tracker** → a row under the stats bar shows the steps (mash → boil → ferment → bottle → condition → ready): done steps get a green check, the current step glows with a progress ring (it pulses when you need to bottle), and Ready turns gold while bottles can be sold.
 - **Start Brew** → the batch cost is deducted (a red "-cost" floats up, the money counter counts down), the batch moves through **mashing** and **boiling** (a few seconds each, progress in the status label), then golden beer rises in the fermenter's sight glass while bubbles wobble up and pop, steam drifts off the lid, and a pressure gauge tracks progress. Starting a brew requires affording the batch cost **plus** the bottling supplies reserve, so a batch can never soft-lock in the fermenter.
 - **Fermentation complete** → the tank does a happy bounce and twinkles appear. The flat beer is *ready to bottle* and waits in the fermenter — no bottles yet.
 - **Bottle** → the packaging cost (bottles, caps, priming sugar) is deducted, and during the bottling run the sight glass drains as beer flows into bottles. The fermenter stays occupied until the run finishes.

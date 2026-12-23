@@ -4,7 +4,7 @@ using System.Linq;
 
 /// <summary>
 /// Owns the game state and builds the whole brewery scene in code:
-/// top stats bar, fermenter, bottle shelf and action buttons.
+/// top stats bar, stage tracker, fermenter, bottle shelf and action buttons.
 /// All game rules live in LocalBrew.Core; this class is presentation only.
 ///
 /// Brew loop: Start Brew -> Mash -> Boil -> Fermenting -> ReadyToBottle ->
@@ -27,6 +27,7 @@ public partial class GameController : Control
     private Button _sellButton;
     private FermenterView _fermenter;
     private BottleShelfView _shelf;
+    private BrewStageTrackerView _stageTracker;
     private Control _overlay;
 
     private float _moneyDisplay;
@@ -100,6 +101,10 @@ public partial class GameController : Control
         topRow.AddChild(_moneyLabel);
         topRow.AddChild(_repLabel);
         topRow.AddChild(_stockLabel);
+
+        // --- Brew stage tracker: the recognizable steps of the process ---
+        _stageTracker = new BrewStageTrackerView();
+        root.AddChild(_stageTracker);
 
         // --- Middle: fermenter + shelf ---
         var middle = new HBoxContainer();
@@ -356,6 +361,7 @@ public partial class GameController : Control
             : "Sell Bottle";
 
         _shelf.SetStock(_state.BottlesInStock, _state.BottlesConditioning);
+        _stageTracker.SetState(_state);
     }
 
     private void SpawnFloatingText(string text, Color color, Control anchor)
