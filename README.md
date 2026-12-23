@@ -11,7 +11,8 @@ Brew Game/
 │   ├── LocalBrew.Core/            # Pure C# game logic (no engine deps)
 │   │   ├── GameState.cs           # Immutable state records
 │   │   ├── GameConfig.cs          # Config-driven recipes
-│   │   ├── GameActions.cs         # StartBrew / Tick / SellBottle
+│   │   ├── GameActions.cs         # StartBrew / StartBottling / Tick / SellBottle
+│   │   ├── GameEvents.cs          # Stage-completed events + TickResult
 │   │   ├── ConfigLoader.cs        # JSON config loader
 │   │   └── Config/
 │   │       └── gamesettings.json  # Game data (recipes, prices, timings)
@@ -34,7 +35,7 @@ Brew Game/
 │       └── Config/
 │           └── gamesettings.json  # Copy of game config
 ├── tests/
-│   └── LocalBrew.Core.Tests/      # NUnit tests (15 tests, no engine needed)
+│   └── LocalBrew.Core.Tests/      # NUnit tests (39 tests, no engine needed)
 │       ├── GameActionsTests.cs
 │       └── ConfigLoaderTests.cs
 └── README.md
@@ -53,7 +54,7 @@ Dependency flow: `tests/` and `src/LocalBrew.Game` both reference `src/LocalBrew
 # Build everything
 dotnet build LocalBrew.sln
 
-# Run all 15 tests
+# Run all 39 tests
 dotnet test LocalBrew.sln
 
 # Build the Godot project's C# assembly
@@ -73,13 +74,16 @@ cd src/LocalBrew.Game
 "C:\Tools\Godot\Godot_v4.8-stable_mono_win64.exe" --path .
 ```
 
-## First Delivery: A Satisfying Look
+## The Brew Loop
 
 The PoC loop is wrapped in a cozy brewery scene, drawn entirely in code — no binary art assets:
 
-- **Start Brew** → the batch cost is deducted (a red "-cost" floats up, the money counter counts down), then golden beer rises in the fermenter's sight glass while bubbles wobble up and pop, steam drifts off the lid, and a pressure gauge tracks progress. The button shows the batch cost and disables when you can't afford a brew — no soft-lock, sell bottles first.
-- **Batch complete** → the tank does a happy bounce, twinkles appear, a drop drips from the tap, and bottles cascade onto the wooden shelf one by one.
-- **Sell Bottle** → the rightmost bottle lifts off the shelf and fades, a golden "+price" floats up, the money counter counts up and the reputation label pulses.
+- **Start Brew** → the batch cost is deducted (a red "-cost" floats up, the money counter counts down), the batch moves through **mashing** and **boiling** (a few seconds each, progress in the status label), then golden beer rises in the fermenter's sight glass while bubbles wobble up and pop, steam drifts off the lid, and a pressure gauge tracks progress. Starting a brew requires affording the batch cost **plus** the bottling supplies reserve, so a batch can never soft-lock in the fermenter.
+- **Fermentation complete** → the tank does a happy bounce and twinkles appear. The flat beer is *ready to bottle* and waits in the fermenter — no bottles yet.
+- **Bottle** → the packaging cost (bottles, caps, priming sugar) is deducted, and during the bottling run the sight glass drains as beer flows into bottles. The fermenter stays occupied until the run finishes.
+- **Bottling complete** → the fermenter is free for the next batch and the bottles cascade onto the shelf's lower plank, drawn unlabeled and dimmed while they **condition** (bottle carbonation). Conditioning runs in parallel with brewing, so the next batch can ferment while the previous one matures.
+- **Conditioning complete** → the bottles gain their labels and move up to the ready planks.
+- **Sell Bottle** → the rightmost bottle lifts off the shelf and fades, a golden "+price" floats up, the money counter counts up and the reputation label pulses. Only conditioned bottles can be sold.
 
 Presentation notes:
 
@@ -87,6 +91,7 @@ Presentation notes:
 - Fonts: **Varela Round** (body) and **Fredoka SemiBold** (titles/buttons), both SIL Open Font License. License texts live in `src/LocalBrew.Game/assets/fonts/`.
 - Money formatting follows the system culture (e.g. `1234,56 €`).
 - Core logic, config and tests are untouched by presentation work.
+- Every completed brew stage (mash, boil, fermentation, bottling, conditioning) fires an event from the core (`TickWithEvents`); the UI shows a floating "done!" text per stage.
 
 ### Debug shortcuts
 
@@ -95,8 +100,10 @@ Pass these after `--` when running from a terminal (handy for screenshots and te
 | Arg | Effect |
 |-----|--------|
 | `--demo-ferment` | Freezes mid-brew (beer, bubbles, steam visible) |
-| `--demo-ready` | Instantly completes a batch (full shelf) |
-| `--demo-sell-loop` | Sells a bottle every 1.2 s until stock runs out |
+| `--demo-ready` | Fermentation done — flat beer ready to bottle |
+| `--demo-bottling` | Freezes mid-bottling (sight glass draining) |
+| `--demo-conditioned` | Runs the full pipeline — conditioned bottles on the shelf |
+| `--demo-sell-loop` | Runs the full pipeline, then sells a bottle every 1.2 s until stock runs out |
 
 ```bash
 "C:\Tools\Godot\Godot_v4.8-stable_mono_win64.exe" --path . -- --demo-ready
@@ -108,14 +115,21 @@ All game values live in `src/LocalBrew.Core/Config/gamesettings.json` (copied to
 
 | Field | Description |
 |-------|-------------|
-| `fermentationDurationSeconds` | Brew time per batch |
+| `mashingDurationSeconds` | Mash time per batch (a few seconds; 0 = instant) |
+| `boilingDurationSeconds` | Boil time per batch (a few seconds; 0 = instant) |
+| `fermentationDurationSeconds` | Fermentation time per batch |
+| `bottlingDurationSeconds` | Bottling run time per batch (fermenter stays occupied) |
+| `conditioningDurationSeconds` | Bottle conditioning time before bottles can be sold |
 | `bottlesPerBatch` | Bottles produced per batch |
 | `pricePerBottle` | Sale price per bottle |
 | `costPerBatch` | Cost deducted when a brew starts (fixed PoC value; ingredient-based later) |
+| `bottlingCostPerBatch` | Packaging cost (bottles, caps, priming sugar) deducted when bottling starts |
 | `reputationPerSale` | Reputation gained per bottle sold |
 | `startingMoney` / `startingReputation` | Starting stats |
 
-Edit these values and restart — no code changes needed.
+Edit these values and restart — no code changes needed. Starting a brew requires
+`costPerBatch + bottlingCostPerBatch` on hand (the bottling cost is reserved, not
+deducted up front), which guarantees a started batch can always be bottled.
 
 ## First Recipe: Belgian Blond
 
