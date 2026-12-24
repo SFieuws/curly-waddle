@@ -40,4 +40,17 @@ public static class Palette
 
     public static readonly Color Disabled = new("D9C7AE");
     public static readonly Color Gold = new("FFC94D");
+
+    // Pub interior (friend's pub screen, LB-056 mockup).
+    public static readonly Color NightSky = new("2E4056");
+    public static readonly Color MoonLight = new("F4E8C1");
+    public static readonly Color HillGreen = new("7FA65A");
+    public static readonly Color HillGreenDark = new("5F8446");
+    public static readonly Color Skin = new("F2C9A0");
+    public static readonly Color ShirtBlue = new("7FA8C9");
+    public static readonly Color ShirtOrange = new("E08A3C");
+    public static readonly Color ShirtGreen = new("8FBF9F");
+    public static readonly Color ShirtPurple = new("9B7EBD");
+    public static readonly Color Cardboard = new("C89B6A");
+    public static readonly Color CardboardDark = new("A87B4F");
 }

@@ -13,6 +13,9 @@ public class ConfigLoaderTests
         {
             "startingMoney": 100.0,
             "startingReputation": 5,
+            "dayDurationSeconds": 90.0,
+            "bottlesPerCarton": 6,
+            "maxCartonSalesPerDay": 3,
             "recipes": [
                 {
                     "id": "test-beer",
@@ -37,6 +40,9 @@ public class ConfigLoaderTests
 
         Assert.That(config.StartingMoney, Is.EqualTo(100.0m));
         Assert.That(config.StartingReputation, Is.EqualTo(5));
+        Assert.That(config.DayDurationSeconds, Is.EqualTo(90.0f));
+        Assert.That(config.BottlesPerCarton, Is.EqualTo(6));
+        Assert.That(config.MaxCartonSalesPerDay, Is.EqualTo(3));
         Assert.That(config.Recipes, Has.Count.EqualTo(1));
 
         var recipe = config.GetRecipe("test-beer");
@@ -81,6 +87,26 @@ public class ConfigLoaderTests
         Assert.That(recipe, Is.Not.Null);
         Assert.That(recipe!.MashingDurationSeconds, Is.EqualTo(0f));
         Assert.That(recipe.BoilingDurationSeconds, Is.EqualTo(0f));
+    }
+
+    [Test]
+    public void LoadFromJson_MissingPubFields_UseDefaults()
+    {
+        // Older configs without the pub/day fields still load:
+        // no day cycle, and the standard carton rules apply.
+        var json = """
+        {
+            "startingMoney": 0,
+            "startingReputation": 0,
+            "recipes": []
+        }
+        """;
+
+        var config = ConfigLoader.LoadFromJson(json);
+
+        Assert.That(config.DayDurationSeconds, Is.EqualTo(0f));
+        Assert.That(config.BottlesPerCarton, Is.EqualTo(6));
+        Assert.That(config.MaxCartonSalesPerDay, Is.EqualTo(2));
     }
 
     [Test]

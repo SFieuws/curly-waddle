@@ -25,18 +25,19 @@ Brew Game/
 │       ├── scenes/
 │       │   └── main.tscn          # Root scene — the UI itself is built in code
 │       ├── scripts/
-│       │   ├── GameController.cs  # Game loop + code-built brewery scene
+│       │   ├── GameController.cs  # Game loop + code-built brewery and pub screens
 │       │   └── ui/
 │       │       ├── Palette.cs         # Warm cream/copper/amber color palette
 │       │       ├── UiFactory.cs       # Fonts, rounded panels, styled buttons
 │       │       ├── BackdropView.cs    # Wall + wooden floor (custom drawn)
 │       │       ├── BrewStageTrackerView.cs # Stage tracker: mash -> boil -> ferment -> bottle -> condition -> ready
 │       │       ├── FermenterView.cs   # Copper fermenter: beer, bubbles, foam, gauge, steam
-│       │       └── BottleShelfView.cs # Wooden shelf; bottles fill up and sell off
+│       │       ├── BottleShelfView.cs # Wooden shelf; bottles fill up and sell off
+│       │       └── PubView.cs         # Friend's pub interior; the carton is the sale interaction
 │       └── Config/
 │           └── gamesettings.json  # Copy of game config
 ├── tests/
-│   └── LocalBrew.Core.Tests/      # NUnit tests (39 tests, no engine needed)
+│   └── LocalBrew.Core.Tests/      # NUnit tests (47 tests, no engine needed)
 │       ├── GameActionsTests.cs
 │       └── ConfigLoaderTests.cs
 └── README.md
@@ -55,7 +56,7 @@ Dependency flow: `tests/` and `src/LocalBrew.Game` both reference `src/LocalBrew
 # Build everything
 dotnet build LocalBrew.sln
 
-# Run all 39 tests
+# Run all 47 tests
 dotnet test LocalBrew.sln
 
 # Build the Godot project's C# assembly
@@ -77,7 +78,10 @@ cd src/LocalBrew.Game
 
 ## The Brew Loop
 
-The PoC loop is wrapped in a cozy brewery scene, drawn entirely in code — no binary art assets:
+The PoC loop is wrapped in a cozy brewery scene, drawn entirely in code — no binary art assets.
+Two screens separate production from sales: the **Brewery** (brew, bottle, stock on shelves —
+no selling here) and **the Pub** (walk-in carton sales), reached via the *Visit the Pub* /
+*Back to the Brewery* buttons so selling feels like a deliberate trip.
 
 - **Stage tracker** → a row under the stats bar shows the steps (mash → boil → ferment → bottle → condition → ready): done steps get a green check, the current step glows with a progress ring (it pulses when you need to bottle), and Ready turns gold while bottles can be sold.
 - **Start Brew** → the batch cost is deducted (a red "-cost" floats up, the money counter counts down), the batch moves through **mashing** and **boiling** (a few seconds each, progress in the status label), then golden beer rises in the fermenter's sight glass while bubbles wobble up and pop, steam drifts off the lid, and a pressure gauge tracks progress. Starting a brew requires affording the batch cost **plus** the bottling supplies reserve, so a batch can never soft-lock in the fermenter.
@@ -85,7 +89,8 @@ The PoC loop is wrapped in a cozy brewery scene, drawn entirely in code — no b
 - **Bottle** → the packaging cost (bottles, caps, priming sugar) is deducted, and during the bottling run the sight glass drains as beer flows into bottles. The fermenter stays occupied until the run finishes.
 - **Bottling complete** → the fermenter is free for the next batch and the bottles cascade onto the shelf's lower plank, drawn unlabeled and dimmed while they **condition** (bottle carbonation). Conditioning runs in parallel with brewing, so the next batch can ferment while the previous one matures.
 - **Conditioning complete** → the bottles gain their labels and move up to the ready planks.
-- **Sell Bottle** → the rightmost bottle lifts off the shelf and fades, a golden "+price" floats up, the money counter counts up and the reputation label pulses. Only conditioned bottles can be sold.
+- **Sell carton at the pub** → the pub screen is a drawn pub interior per the LB-056 mockup (night window, the friend behind the bar with a name tag, patrons at the bar and at a table, a hanging "Today at the pub" sign) — deliberately **not** a storage view. One physical carton on the counter is the sale interaction: while a sale is possible it glows with a dashed gold pulse and a "next click" tooltip, and clicking it sells the carton (a ghost carton lifts off, a golden "+price" floats up from the carton, the money counter counts up, the reputation label pulses). Bottle stock appears only as contextual sale information — the top bar shows "Sales left" at the pub and the hint strip explains the next step; a partial carton (fewer bottles than a full carton) cannot be sold yet.
+- **Days and walk-in demand** → days pass in real time (config-driven day length, shown in the stats bar). The pub's walk-in demand is capped per day: once the daily carton limit is reached, the sell button disables until the next day rolls over (a "Day N" floating text announces it). Unsold bottles carry over to the next day.
 
 Presentation notes:
 
@@ -105,7 +110,8 @@ Pass these after `--` when running from a terminal (handy for screenshots and te
 | `--demo-ready` | Fermentation done — flat beer ready to bottle |
 | `--demo-bottling` | Freezes mid-bottling (sight glass draining) |
 | `--demo-conditioned` | Runs the full pipeline — conditioned bottles on the shelf |
-| `--demo-sell-loop` | Runs the full pipeline, then sells a bottle every 1.2 s until stock runs out |
+| `--demo-pub` | Runs the full pipeline, then shows the pub screen |
+| `--demo-sell-loop` | Runs the full pipeline, shows the pub screen, then injects real mouse clicks at the carton every 1.2 s until stock or the daily walk-in demand runs out |
 
 ```bash
 "C:\Tools\Godot\Godot_v4.8-stable_mono_win64.exe" --path . -- --demo-ready
@@ -128,6 +134,9 @@ All game values live in `src/LocalBrew.Core/Config/gamesettings.json` (copied to
 | `bottlingCostPerBatch` | Packaging cost (bottles, caps, priming sugar) deducted when bottling starts |
 | `reputationPerSale` | Reputation gained per bottle sold |
 | `startingMoney` / `startingReputation` | Starting stats |
+| `dayDurationSeconds` | Real-time length of one game day; at each rollover the pub's walk-in demand refreshes (0 = no day cycle) |
+| `bottlesPerCarton` | Bottles bundled into one carton sold at the pub |
+| `maxCartonSalesPerDay` | Daily cap on carton sales at the pub (walk-in demand) |
 
 Edit these values and restart — no code changes needed. Starting a brew requires
 `costPerBatch + bottlingCostPerBatch` on hand (the bottling cost is reserved, not

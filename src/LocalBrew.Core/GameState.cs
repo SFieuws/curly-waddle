@@ -39,6 +39,15 @@ public record GameState
     public int TotalBrewsCompleted { get; init; } = 0;
     public int TotalBottlesSold { get; init; } = 0;
 
+    /// <summary>Current game day, starting at 1. Days pass in real time (config-driven).</summary>
+    public int Day { get; init; } = 1;
+
+    /// <summary>Seconds elapsed within the current day.</summary>
+    public float DayProgressSeconds { get; init; } = 0f;
+
+    /// <summary>Cartons sold at the pub today; reset at each day rollover.</summary>
+    public int CartonsSoldToday { get; init; } = 0;
+
     /// <summary>Total bottles currently conditioning.</summary>
     public int BottlesConditioning => ConditioningBatches.Sum(b => b.Bottles);
 }

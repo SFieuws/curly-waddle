@@ -35,6 +35,18 @@ public record GameConfig
     public decimal StartingMoney { get; init; } = 0m;
     public int StartingReputation { get; init; } = 0;
 
+    /// <summary>
+    /// Real-time length of one game day in seconds. At each day rollover the
+    /// pub's walk-in demand refreshes. 0 disables the day cycle.
+    /// </summary>
+    public float DayDurationSeconds { get; init; } = 0f;
+
+    /// <summary>Bottles in one carton sold at the pub.</summary>
+    public int BottlesPerCarton { get; init; } = 6;
+
+    /// <summary>Maximum cartons the pub buys per day (walk-in demand is capped).</summary>
+    public int MaxCartonSalesPerDay { get; init; } = 2;
+
     public RecipeConfig? GetRecipe(string id) =>
         Recipes.FirstOrDefault(r => r.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 }

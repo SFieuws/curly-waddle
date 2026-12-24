@@ -1,6 +1,9 @@
 {
   "startingMoney": 50.0,
   "startingReputation": 0,
+  "dayDurationSeconds": 120.0,
+  "bottlesPerCarton": 6,
+  "maxCartonSalesPerDay": 2,
   "recipes": [
     {
       "id": "belgian-blond",

@@ -29,6 +29,14 @@ public record ConditioningCompletedEvent : GameEvent
 }
 
 /// <summary>
+/// A new game day started during Tick; the pub's walk-in demand has refreshed.
+/// </summary>
+public record NewDayEvent : GameEvent
+{
+    public required int Day { get; init; }
+}
+
+/// <summary>
 /// Result of TickWithEvents: the new game state plus every event fired during the tick.
 /// A single tick can complete several stages, so Events can hold multiple entries.
 /// </summary>

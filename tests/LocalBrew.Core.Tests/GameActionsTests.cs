@@ -6,6 +6,7 @@ namespace LocalBrew.Core.Tests;
 public class GameActionsTests
 {
     private RecipeConfig _recipe = null!;
+    private GameConfig _config = null!;
     private GameState _initialState = null!;
 
     [SetUp]
@@ -29,6 +30,14 @@ public class GameActionsTests
             CostPerBatch = 7.50m,
             BottlingCostPerBatch = 2.00m,
             ReputationPerSale = 2
+        };
+
+        _config = new GameConfig
+        {
+            Recipes = [_recipe],
+            DayDurationSeconds = 60f,
+            BottlesPerCarton = 6,
+            MaxCartonSalesPerDay = 2
         };
 
         _initialState = new GameState
@@ -401,32 +410,127 @@ public class GameActionsTests
     }
 
     [Test]
-    public void SellBottle_IncreasesMoneyAndReputation()
+    public void SellCarton_IncreasesMoneyAndReputation()
     {
-        var withStock = _initialState with { BottlesInStock = 5 };
-        var result = GameActions.SellBottle(withStock, _recipe);
+        var withStock = _initialState with { BottlesInStock = 12 };
+        var result = GameActions.SellCarton(withStock, _recipe, _config);
 
-        Assert.That(result.Money, Is.EqualTo(103.25m));
-        Assert.That(result.Reputation, Is.EqualTo(2));
-        Assert.That(result.BottlesInStock, Is.EqualTo(4));
-        Assert.That(result.TotalBottlesSold, Is.EqualTo(1));
+        // One carton = 6 bottles at 3.25 each, reputation per bottle bundled.
+        Assert.That(result.Money, Is.EqualTo(119.50m));
+        Assert.That(result.Reputation, Is.EqualTo(12));
+        Assert.That(result.BottlesInStock, Is.EqualTo(6));
+        Assert.That(result.TotalBottlesSold, Is.EqualTo(6));
+        Assert.That(result.CartonsSoldToday, Is.EqualTo(1));
     }
 
     [Test]
-    public void SellBottle_ThrowsWhenNoStock()
+    public void SellCarton_ThrowsWhenNoStock()
     {
         Assert.Throws<InvalidOperationException>(() =>
-            GameActions.SellBottle(_initialState, _recipe));
+            GameActions.SellCarton(_initialState, _recipe, _config));
     }
 
     [Test]
-    public void SellBottle_ThrowsWhileOnlyConditioning()
+    public void SellCarton_ThrowsWhenPartialStock()
+    {
+        // Fewer bottles than a full carton cannot be sold yet.
+        var partial = _initialState with { BottlesInStock = 5 };
+
+        Assert.Throws<InvalidOperationException>(() =>
+            GameActions.SellCarton(partial, _recipe, _config));
+    }
+
+    [Test]
+    public void SellCarton_LeftoverPartialStockStaysUnsold()
+    {
+        var withStock = _initialState with { BottlesInStock = 7 };
+        var result = GameActions.SellCarton(withStock, _recipe, _config);
+
+        Assert.That(result.BottlesInStock, Is.EqualTo(1));
+        Assert.Throws<InvalidOperationException>(() =>
+            GameActions.SellCarton(result, _recipe, _config));
+    }
+
+    [Test]
+    public void SellCarton_ThrowsWhenDailyLimitReached()
+    {
+        var withStock = _initialState with { BottlesInStock = 18 };
+        var afterOne = GameActions.SellCarton(withStock, _recipe, _config);
+        var afterTwo = GameActions.SellCarton(afterOne, _recipe, _config);
+
+        Assert.That(afterTwo.CartonsSoldToday, Is.EqualTo(2));
+        Assert.That(afterTwo.BottlesInStock, Is.EqualTo(6));
+        Assert.Throws<InvalidOperationException>(() =>
+            GameActions.SellCarton(afterTwo, _recipe, _config));
+    }
+
+    [Test]
+    public void SellCarton_ThrowsWhileOnlyConditioning()
     {
         var conditioning = BottleToConditioning();
 
         Assert.That(conditioning.BottlesConditioning, Is.GreaterThan(0));
         Assert.Throws<InvalidOperationException>(() =>
-            GameActions.SellBottle(conditioning, _recipe));
+            GameActions.SellCarton(conditioning, _recipe, _config));
+    }
+
+    [Test]
+    public void Tick_DayProgressAccumulatesWithoutRollover()
+    {
+        var result = GameActions.TickWithEvents(_initialState, 10.0f, _recipe, _config.DayDurationSeconds);
+
+        Assert.That(result.State.Day, Is.EqualTo(1));
+        Assert.That(result.State.DayProgressSeconds, Is.EqualTo(10.0f));
+        Assert.That(result.Events, Is.Empty);
+    }
+
+    [Test]
+    public void Tick_DayRollover_ResetsDemandAndFiresEvent()
+    {
+        var endOfDay = _initialState with
+        {
+            BottlesInStock = 6,
+            CartonsSoldToday = 2,
+            DayProgressSeconds = 59f
+        };
+        var result = GameActions.TickWithEvents(endOfDay, 2.0f, _recipe, _config.DayDurationSeconds);
+
+        Assert.That(result.State.Day, Is.EqualTo(2));
+        Assert.That(result.State.CartonsSoldToday, Is.EqualTo(0));
+        Assert.That(result.State.DayProgressSeconds, Is.EqualTo(1.0f)); // leftover carries over
+        Assert.That(result.Events, Has.Count.EqualTo(1));
+        Assert.That(result.Events[0], Is.EqualTo(new NewDayEvent { Day = 2 }));
+    }
+
+    [Test]
+    public void Tick_BigTickCanPassMultipleDays()
+    {
+        var result = GameActions.TickWithEvents(_initialState, 130.0f, _recipe, _config.DayDurationSeconds);
+
+        Assert.That(result.State.Day, Is.EqualTo(3));
+        Assert.That(result.State.DayProgressSeconds, Is.EqualTo(10.0f));
+        Assert.That(result.Events, Has.Count.EqualTo(2));
+        Assert.That(result.Events[0], Is.EqualTo(new NewDayEvent { Day = 2 }));
+        Assert.That(result.Events[1], Is.EqualTo(new NewDayEvent { Day = 3 }));
+    }
+
+    [Test]
+    public void Tick_NewDay_LeftoverBottlesCarryOverAndDemandRefreshes()
+    {
+        // Sell one carton, let the day end: unsold bottles stay in stock
+        // and the pub's walk-in demand refreshes.
+        var withStock = _initialState with { BottlesInStock = 12 };
+        var sold = GameActions.SellCarton(withStock, _recipe, _config);
+        var nextDay = GameActions.Tick(sold, 60.0f, _recipe, _config.DayDurationSeconds);
+
+        Assert.That(nextDay.Day, Is.EqualTo(2));
+        Assert.That(nextDay.BottlesInStock, Is.EqualTo(6));
+        Assert.That(nextDay.CartonsSoldToday, Is.EqualTo(0));
+
+        // And a fresh carton can be sold on the new day.
+        var soldAgain = GameActions.SellCarton(nextDay, _recipe, _config);
+        Assert.That(soldAgain.BottlesInStock, Is.EqualTo(0));
+        Assert.That(soldAgain.CartonsSoldToday, Is.EqualTo(1));
     }
 
     [Test]
@@ -456,12 +560,13 @@ public class GameActionsTests
         state = GameActions.Tick(state, 4.0f, _recipe);
         Assert.That(state.BottlesInStock, Is.EqualTo(6));
 
-        // Sell one bottle
-        state = GameActions.SellBottle(state, _recipe);
-        Assert.That(state.Money, Is.EqualTo(93.75m));
-        Assert.That(state.Reputation, Is.EqualTo(2));
-        Assert.That(state.BottlesInStock, Is.EqualTo(5));
-        Assert.That(state.TotalBottlesSold, Is.EqualTo(1));
+        // Sell one carton at the pub (6 bottles)
+        state = GameActions.SellCarton(state, _recipe, _config);
+        Assert.That(state.Money, Is.EqualTo(110.00m));
+        Assert.That(state.Reputation, Is.EqualTo(12));
+        Assert.That(state.BottlesInStock, Is.EqualTo(0));
+        Assert.That(state.TotalBottlesSold, Is.EqualTo(6));
+        Assert.That(state.CartonsSoldToday, Is.EqualTo(1));
     }
 
     [Test]
@@ -481,7 +586,7 @@ public class GameActionsTests
         state = GameActions.Tick(state, 4.0f, _recipe);
         Assert.That(state.BottlesInStock, Is.EqualTo(6));
 
-        state = GameActions.SellBottle(state, _recipe);
-        Assert.That(state.Money, Is.EqualTo(3.25m));
+        state = GameActions.SellCarton(state, _recipe, _config);
+        Assert.That(state.Money, Is.EqualTo(19.50m));
     }
 }

@@ -72,8 +72,8 @@ public static class GameActions
     /// Advance all timers by deltaSeconds. Called by Godot Timer.
     /// Convenience wrapper around TickWithEvents that discards the events.
     /// </summary>
-    public static GameState Tick(GameState state, float deltaSeconds, RecipeConfig recipe) =>
-        TickWithEvents(state, deltaSeconds, recipe).State;
+    public static GameState Tick(GameState state, float deltaSeconds, RecipeConfig recipe, float dayDurationSeconds = 0f) =>
+        TickWithEvents(state, deltaSeconds, recipe, dayDurationSeconds).State;
 
     /// <summary>
     /// Advance all timers by deltaSeconds and report every completed stage as an event.
@@ -85,8 +85,13 @@ public static class GameActions
     /// conditioning. Finished conditioning moves bottles into sellable stock.
     /// Conditioning runs in parallel with the fermenter, so the next batch can
     /// brew while the previous one conditions.
+    /// When dayDurationSeconds is positive, the day clock advances too: at each
+    /// rollover the day counter increases, the pub's walk-in demand refreshes
+    /// (CartonsSoldToday resets) and a NewDayEvent fires. Leftover time carries
+    /// into the new day, so one big tick can pass several days. Unsold bottles
+    /// carry over. A non-positive dayDurationSeconds disables the day cycle.
     /// </summary>
-    public static TickResult TickWithEvents(GameState state, float deltaSeconds, RecipeConfig recipe)
+    public static TickResult TickWithEvents(GameState state, float deltaSeconds, RecipeConfig recipe, float dayDurationSeconds = 0f)
     {
         var next = state;
         var events = new List<GameEvent>();
@@ -221,24 +226,47 @@ public static class GameActions
             }
         }
 
+        // 3. Advance the day clock. At each rollover the pub's walk-in demand
+        //    refreshes; leftover time carries into the new day, so one big tick
+        //    can pass several days. Unsold bottles carry over untouched.
+        if (dayDurationSeconds > 0f)
+        {
+            float dayProgress = next.DayProgressSeconds + deltaSeconds;
+            while (dayProgress >= dayDurationSeconds)
+            {
+                dayProgress -= dayDurationSeconds;
+                next = next with { Day = next.Day + 1, CartonsSoldToday = 0 };
+                events.Add(new NewDayEvent { Day = next.Day });
+            }
+            next = next with { DayProgressSeconds = dayProgress };
+        }
+
         return new TickResult { State = next, Events = events };
     }
 
     /// <summary>
-    /// Sell one conditioned bottle. Increases money and reputation.
-    /// Fails if no conditioned bottles in stock (conditioning bottles don't count).
+    /// Sell one carton of conditioned bottles at the pub. Money and reputation
+    /// are per bottle, bundled into the carton; the sale counts toward the
+    /// pub's daily walk-in demand cap.
+    /// Fails if fewer than a full carton is in stock (conditioning bottles
+    /// don't count) or if today's walk-in demand is already used up.
     /// </summary>
-    public static GameState SellBottle(GameState state, RecipeConfig recipe)
+    public static GameState SellCarton(GameState state, RecipeConfig recipe, GameConfig config)
     {
-        if (state.BottlesInStock <= 0)
-            throw new InvalidOperationException("No conditioned bottles in stock to sell.");
+        if (state.BottlesInStock < config.BottlesPerCarton)
+            throw new InvalidOperationException(
+                $"Not enough conditioned bottles for a carton: {config.BottlesPerCarton} needed, {state.BottlesInStock} in stock.");
+
+        if (state.CartonsSoldToday >= config.MaxCartonSalesPerDay)
+            throw new InvalidOperationException("The pub has no more walk-in demand today.");
 
         return state with
         {
-            Money = state.Money + recipe.PricePerBottle,
-            Reputation = state.Reputation + recipe.ReputationPerSale,
-            BottlesInStock = state.BottlesInStock - 1,
-            TotalBottlesSold = state.TotalBottlesSold + 1
+            Money = state.Money + recipe.PricePerBottle * config.BottlesPerCarton,
+            Reputation = state.Reputation + recipe.ReputationPerSale * config.BottlesPerCarton,
+            BottlesInStock = state.BottlesInStock - config.BottlesPerCarton,
+            TotalBottlesSold = state.TotalBottlesSold + config.BottlesPerCarton,
+            CartonsSoldToday = state.CartonsSoldToday + 1
         };
     }
 }
